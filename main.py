@@ -8,6 +8,7 @@ import logging
 import random
 import re
 import time
+from copy import copy
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
@@ -73,6 +74,7 @@ from .qzone.utils import (
 )
 from .qzone.image_policy import (
     build_instruction as build_image_instruction,
+    build_publish_guidance,
     candidate_label,
     dedupe_sources,
     draw_target as draw_image_target,
@@ -166,6 +168,9 @@ class QzonePlugin(BasePlugin):
         task_private_ids_str = cfg.get("task_private_ids", "")
         self.task_private_ids = [x.strip() for x in task_private_ids_str.split(",") if x.strip()]
         self.task_message_style = cfg.get("task_message_style", "silent")
+
+        mode = str(cfg.get("publish_image_mode", "recent") or "recent").strip().lower()
+        self.publish_image_mode = mode if mode in ("recent", "mixed", "selfie") else "recent"
 
         # 后台模式数据源
         self.auto_publish_group_id = cfg.get("auto_publish_group_id", "")
@@ -1423,7 +1428,12 @@ class QzonePlugin(BasePlugin):
             session_type=session_type,
             session_id=target_id,
         )
-        if with_place and self.image_manifest_enabled and not self.auto_attach_recent_image:
+        if (
+            with_place
+            and self.publish_image_mode != "selfie"
+            and self.image_manifest_enabled
+            and not self.auto_attach_recent_image
+        ):
             try:
                 await self._fetch_history_messages(
                     "group" if session_type == "gm" else "private", target_id, 20
@@ -1444,6 +1454,9 @@ class QzonePlugin(BasePlugin):
                 logger.warning("距离上次自动发布不足60秒，跳过本次自动发布")
                 return
 
+            if self.publish_image_mode == "selfie" and not (self.task_group_ids or self.task_private_ids):
+                logger.warning("自拍模式需要定时任务目标会话及其自拍工具；后台直接生成模式不支持，跳过本次发布")
+                return
             await self._ensure_api()
 
             target_image_count = self._draw_auto_publish_image_target()
@@ -1454,11 +1467,23 @@ class QzonePlugin(BasePlugin):
                 self.auto_publish_image_max,
             )
             if self.task_group_ids or self.task_private_ids:
-                instruction = (
-                    "【定时任务】请根据最近聊天发布一条说说，自然一点，不要提及这是定时任务。"
-                    + self._auto_publish_image_instruction(target_image_count)
-                    + "配图时用image_indices选择，也可用images传聊天记录里见过的图片URL或本地路径。"
-                )
+                instruction = "【定时任务】请根据最近聊天发布一条说说，自然一点，不要提及这是定时任务。"
+                if self.publish_image_mode == "selfie":
+                    instruction += (
+                        "结合已知生活日程或本会话话题构思文案和自拍场景，遵循本轮自拍模式引导，"
+                        "仅将本次自拍生成结果通过 images 传给 qzone_publish。"
+                        "没有可用自拍工具或生成失败时暂停发布，生成仍在进行时等待完成通知后继续。"
+                    )
+                else:
+                    if self.publish_image_mode == "mixed":
+                        instruction += (
+                            "结合已知生活日程或本会话话题构思文案。"
+                            "若本轮有自拍工具，也可按混合模式引导选择自拍；以下随机数量仅针对近期图片分支。"
+                        )
+                    instruction += (
+                        self._auto_publish_image_instruction(target_image_count)
+                        + "配图时用image_indices选择，也可用images传聊天记录里见过的图片URL或本地路径。"
+                    )
                 if await self._send_task_instruction(
                     instruction,
                     task_extra={
@@ -1726,7 +1751,11 @@ class QzonePlugin(BasePlugin):
         此时框架已跑完 message_format_to_text（它在 ON_LLM_REQUEST 钩子之前），
         所以本轮每张图都已经有 elem.caption / elem.md5 —— 我们只取这个免费的描述。
         """
-        if not self.image_manifest_enabled or self.auto_attach_recent_image:
+        if (
+            self.publish_image_mode == "selfie"
+            or not self.image_manifest_enabled
+            or self.auto_attach_recent_image
+        ):
             return
         sid = getattr(event, "sid", "")
         if not sid:
@@ -2233,6 +2262,34 @@ class QzonePlugin(BasePlugin):
                 return display
         return ""
 
+    @on.llm_request(priority=Priority.SYS_LOW - 1)
+    async def _inject_publish_guidance(self, event, req: LLMRequest, tag_set, *_):
+        """Run after builtin tool injection and main-agent capability filtering."""
+        if self.publish_image_mode == "recent" or req.tool_set is None:
+            return
+        publish_tool = req.tool_set.get("qzone_publish")
+        if publish_tool is None:
+            return
+        selfie_available = req.tool_set.get("generate_selfie") is not None
+        guidance = build_publish_guidance(self.publish_image_mode, selfie_available)
+        # Registered tool instances are shared; change only this request's copy.
+        publish_tool = copy(publish_tool)
+        if self.publish_image_mode == "selfie":
+            publish_tool.description = (
+                "发布带自拍的说说到自己的QQ空间。遵循本轮自拍模式引导："
+                "text 是文案，images 仅传本次自拍生成成功返回的实际路径。"
+                "不使用近期聊天图片、image_indices 或 want_images，不提前发纯文字。"
+            )
+        elif selfie_available:
+            publish_tool.description += (
+                "本轮为混合模式，也可先用 generate_selfie 生成自拍，"
+                "再将实际返回的路径通过 images 配合 text 发布。"
+            )
+        req.tool_set.add(publish_tool)
+        req.system_prompt.append(Prompt(
+            guidance, name="qzone_publish_mode", source="qzone_plugin", persist=False
+        ))
+
     @on.llm_request()
     async def _inject_image_manifest(self, event, req: LLMRequest, tag_set, *_):
         """向本轮请求注入近期图片清单（persist=False，不落记忆）。
@@ -2244,8 +2301,12 @@ class QzonePlugin(BasePlugin):
         message_format_to_text（给每张图 hash + 生成描述 + 写缓存 + 填 caption），
         再触发 ON_LLM_REQUEST 钩子 —— 所以进到这里时，本轮图片的描述已经就绪。
         """
-        # 吸附模式开启时彻底回到旧行为，不注入清单
-        if not self.image_manifest_enabled or self.auto_attach_recent_image:
+        # Selfie publishing must not offer recent-image candidates.
+        if (
+            self.publish_image_mode == "selfie"
+            or not self.image_manifest_enabled
+            or self.auto_attach_recent_image
+        ):
             return
         try:
             sid = getattr(event, "sid", "")
@@ -2948,6 +3009,17 @@ class QzonePlugin(BasePlugin):
             if guarded.want_images and not image_indices and not images:
                 want_images = True
 
+            if self.publish_image_mode == "selfie" and (image_indices or want_images or not images):
+                return (
+                    "说说未发布：当前为自拍模式。请先用可用的 generate_selfie 生成自拍，"
+                    "等待成功结果后，仅将实际图片路径通过 images 传入；"
+                    "不要传 image_indices 或 want_images，不用聊天图片或纯文字替代。"
+                )
+            # Explicit results in mixed mode must not acquire unrelated filler images.
+            explicit_result = self.publish_image_mode == "selfie" or (
+                self.publish_image_mode == "mixed" and bool(images) and not image_indices
+            )
+
             valid_sources = []
             for item in images:
                 if not isinstance(item, str) or not item.strip():
@@ -2997,6 +3069,8 @@ class QzonePlugin(BasePlugin):
                     event.sid, valid_sources
                 )
             valid_sources = self._dedupe_sources(valid_sources)
+            if self.publish_image_mode == "selfie" and not valid_sources:
+                return "说说未发布：没有有效的自拍图片结果，请等待生成成功后用 images 传入实际路径。"
             # 显式请求清单：本次不发布，先把当前可用候选给她，再由她带 image_indices 调一次。
             # 清单为空时直接继续发布（不让她白跑一趟）。
             if want_images and not image_indices and not valid_sources:
@@ -3013,7 +3087,7 @@ class QzonePlugin(BasePlugin):
                     if entries:
                         return self._manifest_reply(entries)
                     logger.info("want_images=true 但当前没有可用候选，按纯文字继续发布")
-            if task_target is not None:
+            if task_target is not None and not explicit_result:
                 if task_target > 0:
                     valid_sources = await self._fill_scheduled_publish_sources(
                         event.sid, valid_sources, task_target
@@ -3042,7 +3116,7 @@ class QzonePlugin(BasePlugin):
             # 吸附兑底：未指定图片且开启吸附模式时，自动抓最近一张图
             # （吸附图下载失败会降级为纯文字发布，保持"有时配有时不配"的随机感）
             allow_drop = False
-            if task_policy is not None:
+            if task_policy is not None and not explicit_result:
                 # 定时任务：已通过 _fill_scheduled_publish_sources 尽力补足目标张数
                 # （清单 → 近期图片 阶梯）；若图片仍全部获取失败，降级为纯文字发布，
                 # 避免整个发布失败导致 LLM 反复重试空转。允许下载失败时再降级，
@@ -3050,6 +3124,7 @@ class QzonePlugin(BasePlugin):
                 allow_drop = True
             elif (
                 not valid_sources
+                and self.publish_image_mode != "selfie"
                 and self.auto_attach_recent_image
             ):
                 valid_sources = await self._fetch_recent_images_for_event(event, max_count=1)
