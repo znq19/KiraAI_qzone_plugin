@@ -1,9 +1,9 @@
 {
     "cookies_str": {
-        "name": "QQ 空间登录 Cookie",
+        "name": "QQ 空间登录 Cookie（可选）",
         "locales": {
             "en": {
-                "name": "QZone Login Cookie"
+                "name": "QZone Login Cookie (Optional)"
             }
         },
         "type": "sensitive",
@@ -11,10 +11,10 @@
         "hint": "QQ空间登录Cookie（可选，若启用自动刷新则不需要手动填写）。获取方法：浏览器登录 qzone.qq.com，按F12打开开发者工具，在Network中找到任意请求，复制Cookie字符串。"
     },
     "qq_ada": {
-        "name": "QQ 适配器名称",
+        "name": "QQ 适配器名称（可选）",
         "locales": {
             "en": {
-                "name": "QQ Adapter Name"
+                "name": "QQ Adapter Name (Optional)"
             }
         },
         "type": "string",
@@ -143,10 +143,10 @@
         "hint": "获取 Cookie 的专用超时，默认 25s。get_cookies 需要先取 clientKey 再访问 ssl.ptlogin2.qq.com（实现侧无超时），网络抖动时 5s 会误判失败；只影响 get_cookies，不影响其它 OneBot 调用。"
     },
     "master_ids": {
-        "name": "主人 QQ 号列表",
+        "name": "主人 QQ 号列表（可选）",
         "locales": {
             "en": {
-                "name": "Owner QQ IDs"
+                "name": "Owner QQ IDs (Optional)"
             }
         },
         "type": "string",
@@ -198,10 +198,10 @@
         "hint": "临时文件存放目录（用于下载图片）"
     },
     "auto_publish_schedule": {
-        "name": "自动发布说说计划",
+        "name": "自动发布说说计划（可选）",
         "locales": {
             "en": {
-                "name": "Automatic Post Schedule"
+                "name": "Automatic Post Schedule (Optional)"
             }
         },
         "type": "string",
@@ -209,10 +209,10 @@
         "hint": "自动发布说说定时。支持两种格式：\n- Cron表达式，如 '0 8 * * *' 每天8点\n- 间隔表达式，如 '2h'（每2小时）或 '2h/30m'（每2小时±30分钟随机）\n留空则禁用。"
     },
     "auto_comment_schedule": {
-        "name": "自动评论计划",
+        "name": "自动评论计划（可选）",
         "locales": {
             "en": {
-                "name": "Automatic Comment Schedule"
+                "name": "Automatic Comment Schedule (Optional)"
             }
         },
         "type": "string",
@@ -220,10 +220,10 @@
         "hint": "自动评论定时，格式同上。"
     },
     "auto_reply_schedule": {
-        "name": "自动回复评论计划",
+        "name": "自动回复评论计划（可选）",
         "locales": {
             "en": {
-                "name": "Automatic Comment Reply Schedule"
+                "name": "Automatic Comment Reply Schedule (Optional)"
             }
         },
         "type": "string",
@@ -242,10 +242,10 @@
         "hint": "是否开启自动回复评论（需配置auto_reply_schedule）"
     },
     "task_group_ids": {
-        "name": "定时任务目标群号列表",
+        "name": "定时任务目标群号列表（可选）",
         "locales": {
             "en": {
-                "name": "Scheduled Task Group IDs"
+                "name": "Scheduled Task Group IDs (Optional)"
             }
         },
         "type": "string",
@@ -253,10 +253,10 @@
         "hint": "用于接收定时任务指令的群号列表（多个用英文逗号分隔）。每次定时任务会随机选择一个群发送指令。"
     },
     "task_private_ids": {
-        "name": "定时任务目标 QQ 号列表",
+        "name": "定时任务目标 QQ 号列表（可选）",
         "locales": {
             "en": {
-                "name": "Scheduled Task Private Chat QQ IDs"
+                "name": "Scheduled Task Private Chat QQ IDs (Optional)"
             }
         },
         "type": "string",
@@ -276,10 +276,10 @@
         "hint": "silent=指令层要求 AI 静默执行、不要汇报；notify=不附加该要求"
     },
     "auto_publish_group_id": {
-        "name": "后台生成参考群号",
+        "name": "后台生成参考群号（可选）",
         "locales": {
             "en": {
-                "name": "Group ID for Background Post Context"
+                "name": "Group ID for Background Post Context (Optional)"
             }
         },
         "type": "string",
@@ -287,10 +287,10 @@
         "hint": "用于获取聊天话题和图片的群号（后台直接生成模式专用，仅当未配置任何任务目标时生效）"
     },
     "auto_publish_user_id": {
-        "name": "后台生成参考 QQ 号",
+        "name": "后台生成参考 QQ 号（可选）",
         "locales": {
             "en": {
-                "name": "QQ ID for Background Post Context"
+                "name": "QQ ID for Background Post Context (Optional)"
             }
         },
         "type": "string",
@@ -419,10 +419,10 @@
         "hint": "评论提交后回读确认（诊断模式，默认关）：提交成功后延迟再拉一次说说详情，确认评论是否落库，结果只写日志不阻断判定。排查'评论成功但没显示'时临时开启。"
     },
     "qzone_blacklist": {
-        "name": "QQ 空间操作黑名单",
+        "name": "QQ 空间操作黑名单（可选）",
         "locales": {
             "en": {
-                "name": "QZone Operation Blocklist"
+                "name": "QZone Operation Blocklist (Optional)"
             }
         },
         "type": "string",
@@ -430,10 +430,10 @@
         "hint": "QQ空间操作黑名单（QQ号，多个用英文逗号分隔）。禁止对填写的空间进行任何操作（包括查看），返回拒绝提示。黑名单优先于白名单，填了自己也禁止自己。"
     },
     "qzone_whitelist": {
-        "name": "QQ 空间操作白名单",
+        "name": "QQ 空间操作白名单（可选）",
         "locales": {
             "en": {
-                "name": "QZone Operation Allowlist"
+                "name": "QZone Operation Allowlist (Optional)"
             }
         },
         "type": "string",
@@ -452,10 +452,10 @@
         "hint": "查看说说时展示点赞人昵称的数量上限（默认 5，模拟空间页「xx等人觉得很赞」；总数不受影响，只影响展示几个昵称）。"
     },
     "backend_llm_model": {
-        "name": "后台任务语言模型",
+        "name": "后台任务语言模型（可选）",
         "locales": {
             "en": {
-                "name": "Background Task Language Model"
+                "name": "Background Task Language Model (Optional)"
             }
         },
         "type": "model_select",
@@ -464,10 +464,10 @@
         "hint": "「后台直接生成模式」使用的LLM模型。留空则使用默认快速模型。"
     },
     "backend_persona": {
-        "name": "后台任务人设",
+        "name": "后台任务人设（可选）",
         "locales": {
             "en": {
-                "name": "Background Task Persona"
+                "name": "Background Task Persona (Optional)"
             }
         },
         "type": "persona_select",
@@ -475,10 +475,10 @@
         "hint": "「后台直接生成模式」使用的人设。留空则跟随 WebUI 当前激活的人设（切换激活人设即时生效，无需重载插件）。"
     },
     "blackout_schedules": {
-        "name": "定时任务禁用时段",
+        "name": "定时任务禁用时段（可选）",
         "locales": {
             "en": {
-                "name": "Scheduled Task Blackout Periods"
+                "name": "Scheduled Task Blackout Periods (Optional)"
             }
         },
         "type": "list",
@@ -575,10 +575,10 @@
         "hint": "「后台直接生成模式」的自动评论是否先识别对方说说配图再评论（仅对带图说说生效）。"
     },
     "image_desc_model": {
-        "name": "图片识别模型",
+        "name": "图片识别模型（可选）",
         "locales": {
             "en": {
-                "name": "Image Recognition Model"
+                "name": "Image Recognition Model (Optional)"
             }
         },
         "type": "model_select",
