@@ -154,7 +154,7 @@ class TestPublishModeGuidance(PublishModesCase):
         self.run_(self.plugin._inject_image_manifest(event(True), req, None))
         self.assertEqual(req.user_prompt, [])
 
-    def test_plain_chat_keeps_short_tool_hint_without_long_prompt(self):
+    def test_plain_chat_keeps_mode_guidance_available(self):
         for mode in ("mixed", "selfie"):
             self.setup_mode(mode)
             req = B.LLMRequest()
@@ -164,38 +164,41 @@ class TestPublishModeGuidance(PublishModesCase):
                     event(text="今天吃什么？"), req, None
                 )
             )
-            self.assertEqual(req.system_prompt, [])
+            self.assertEqual(len(req.system_prompt), 1)
+            self.assertIn("不要求每轮聊天发布", req.system_prompt[0].text)
             self.assertIn(
                 "generate_selfie", req.tool_set.get("qzone_publish").description
             )
 
-    def test_scheduled_task_expands_guidance_without_keyword(self):
+    def test_scheduled_task_keeps_single_guidance(self):
         self.setup_mode("mixed")
         req = B.LLMRequest()
         req.tool_set = ToolSet("qzone_publish", "generate_selfie")
         self.run_(self.plugin._inject_publish_guidance(event(True), req, None))
         self.assertEqual(len(req.system_prompt), 1)
 
-    def test_qzone_topics_expand_guidance(self):
-        self.setup_mode("mixed")
-        for text in ("发个动态", "发条说说", "看看QQ空间", "post to QZone"):
-            req = B.LLMRequest()
-            req.tool_set = ToolSet("qzone_publish", "generate_selfie")
-            self.run_(self.plugin._inject_publish_guidance(event(text=text), req, None))
-            self.assertEqual(len(req.system_prompt), 1)
-
-    def test_background_selfie_notice_expands_guidance_without_qzone_keyword(self):
-        self.setup_mode("selfie")
-        text = "generate_selfie: image_paths: data/temp/result.jpg"
-        for notice, expected in ((True, 1), (False, 0)):
-            req = B.LLMRequest()
-            req.tool_set = ToolSet("qzone_publish", "generate_selfie")
-            self.run_(
-                self.plugin._inject_publish_guidance(
-                    event(text=text, notice=notice), req, None
+    def test_message_content_does_not_change_guidance(self):
+        for mode in ("mixed", "selfie"):
+            self.setup_mode(mode)
+            prompts = []
+            for text, notice in (
+                ("今天吃什么？", False),
+                ("存储空间不足，空间站还有空间", False),
+                ("发条自拍说说", False),
+                ("generate_selfie: image_paths: data/temp/result.jpg", False),
+                ("generate_selfie: image_paths: data/temp/result.jpg", True),
+            ):
+                req = B.LLMRequest()
+                req.tool_set = ToolSet("qzone_publish", "generate_selfie")
+                self.run_(
+                    self.plugin._inject_publish_guidance(
+                        event(text=text, notice=notice), req, None
+                    )
                 )
-            )
-            self.assertEqual(len(req.system_prompt), expected)
+                self.assertEqual(len(req.system_prompt), 1)
+                prompts.append(req.system_prompt[0].text)
+            self.assertTrue(all(text == prompts[0] for text in prompts))
+            self.assertIn("普通自拍请求或生成完成通知本身不代表要发布空间", prompts[0])
 
     def test_mixed_keeps_current_session_manifest(self):
         self.setup_mode("mixed")

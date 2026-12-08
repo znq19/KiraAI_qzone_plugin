@@ -2262,28 +2262,9 @@ class QzonePlugin(BasePlugin):
                 return display
         return ""
 
-    def _should_inject_publish_guidance(self, event) -> bool:
-        """Expand guidance for scheduled posts, QZone topics, and selfie completions."""
-        if self._scheduled_publish_policy(event) is not None:
-            return True
-        for message in getattr(event, "messages", None) or []:
-            for element in getattr(message, "chain", None) or []:
-                if not isinstance(element, Text):
-                    continue
-                text = str(element.text or "")
-                if re.search(r"空间|说说|qzone|发(?:布)?(?:一?条|个)?动态", text, re.IGNORECASE):
-                    return True
-                if (
-                    getattr(message, "is_notice", False)
-                    and getattr(message, "message_id", None) == "system_message"
-                    and text.startswith("generate_selfie:")
-                ):
-                    return True
-        return False
-
     @on.llm_request(priority=Priority.LOW - 1)
     async def _inject_publish_guidance(self, event, req: LLMRequest, tag_set, *_):
-        """Keep mode hints concise and expand them only when publishing is relevant."""
+        """Keep publishing guidance available without treating messages as triggers."""
         if self.publish_image_mode == "recent" or req.tool_set is None:
             return
         publish_tool = req.tool_set.get("qzone_publish")
@@ -2306,11 +2287,10 @@ class QzonePlugin(BasePlugin):
                 "再将实际返回的路径通过 images 配合 text 发布。"
             )
         req.tool_set.add(publish_tool)
-        if self._should_inject_publish_guidance(event):
-            guidance = build_publish_guidance(self.publish_image_mode, selfie_available)
-            req.system_prompt.append(Prompt(
-                guidance, name="qzone_publish_mode", source="qzone_plugin", persist=False
-            ))
+        guidance = build_publish_guidance(self.publish_image_mode, selfie_available)
+        req.system_prompt.append(Prompt(
+            guidance, name="qzone_publish_mode", source="qzone_plugin", persist=False
+        ))
 
     @on.llm_request()
     async def _inject_image_manifest(self, event, req: LLMRequest, tag_set, *_):
