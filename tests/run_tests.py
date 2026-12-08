@@ -28,6 +28,7 @@ MODULES = [
     'test_image_dedupe',
     'test_tool_flows',
     'test_publish_paths',
+    'test_publish_modes',
     'test_lifecycle',
     'test_review_fixes',
     'test_silent_guard',

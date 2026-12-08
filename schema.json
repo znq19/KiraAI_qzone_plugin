@@ -297,6 +297,23 @@
         "default": "",
         "hint": "用于获取聊天话题和图片的个人QQ号（后台直接生成模式专用，仅当未配置任何任务目标且未配置群号时生效）"
     },
+    "publish_image_mode": {
+        "name": "空间发布配图模式",
+        "type": "string",
+        "options": [
+            "recent",
+            "mixed",
+            "selfie"
+        ],
+        "default": "recent",
+        "hint": "recent=近期图片（默认，保持原流程）；mixed=混合，同时引导近期选图和可用的 generate_selfie；selfie=自拍，引导自主发布时使用本次自拍生成结果，不主动注入近期图片、不自动补图；用户明确要求纯文字或指定配图时沿用通用发布流程，不新增参数硬拦截。影响聊天中的空间发布和定时指令，文案可结合已知生活日程或当前会话话题。自拍生成由 AI 调用现有工具完成；后台直接生成模式没有工具调用能力，mixed 仍走近期图片，selfie 跳过发布。",
+        "locales": {
+            "en": {
+                "name": "QZone Post Image Mode",
+                "hint": "recent: existing recent-image flow (default). mixed: offer recent images and generate_selfie when available. selfie: guide autonomous posts to use the current selfie result without proactive recent-image candidates or automatic attachments. Explicit user requests for text-only posts or other images use the general publishing flow, without additional parameter restrictions. Applies to conversational publishing and scheduled instructions; captions may draw on known daily plans or current-session topics. The AI uses its existing selfie tool. Direct background generation has no tool loop: mixed uses recent images and selfie skips publishing."
+            }
+        }
+    },
     "auto_publish_image_prob": {
         "name": "自动发布配图概率",
         "locales": {

@@ -61,3 +61,41 @@ def resolve_described_sources(
                 selected.append(source)
         return selected[:target]
     return selected[:maximum]
+
+
+def build_publish_guidance(mode: str, selfie_available: bool) -> str:
+    """Describe available publishing choices without triggering a post by itself."""
+    context = (
+        "以下引导仅在你决定发布QQ空间或收到发布任务时适用，不要求每轮聊天发布。"
+        "文案可结合已知生活日程或本会话话题，符合人设，"
+        "未知日程可用已有工具查询，不要编造。"
+    )
+    if mode == "selfie":
+        choice = (
+            "当前为自拍模式：自主发布时仅使用本次自拍生成结果配图，通过 images 传入 qzone_publish；"
+            "不要使用近期聊天图片、image_indices 或 want_images，也不要先发布纯文字。"
+            "用户明确要求纯文字或指定其他配图时遵从用户选择，沿用通用发布流程。"
+        )
+    else:
+        choice = (
+            "当前为混合模式：可选择近期图片配图或纯文字；"
+            "近期图片用 image_indices 选择，已知图片路径或URL用 images 传入。"
+        )
+    if not selfie_available:
+        if mode == "selfie":
+            choice += (
+                "本轮没有可用的自拍生成工具；自主自拍发布仅在上下文已有本次自拍任务成功返回的实际路径时继续，"
+                "否则暂停自主自拍发布，不要用聊天图片或纯文字替代；用户明确指定的发布需求仍照常处理。"
+            )
+        return context + choice
+    if mode == "mixed":
+        choice += "也可自主选择生成一张符合文案的自拍。"
+    return context + choice + (
+        "选择自拍时先调用 generate_selfie，再将成功返回的实际图片路径放入 qzone_publish 的 images，"
+        "文案放入 text，不传 image_indices 或 want_images。"
+        "自拍提示用 the character 指代角色，描述姿势、服装和环境，沿用人设参考图。"
+        "不要为凑近期图片数量重复生成自拍。"
+        "已有空间发布任务时，生成中等待完成通知，成功后续发，不重复生成或提前发布；"
+        "生成失败时如实处理，本次自拍发布暂停。"
+        "除非有明确的聊天发送需求，生成结果只用于空间配图，不必另发到群聊或私聊。"
+    )
