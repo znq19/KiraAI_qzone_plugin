@@ -134,7 +134,8 @@ class TestPublishModeGuidance(PublishModesCase):
         text = self.guidance("qzone_publish").system_prompt[0].text
         self.assertIn("没有可用的自拍生成工具", text)
         self.assertIn("本次自拍任务成功返回", text)
-        self.assertIn("暂停发布", text)
+        self.assertIn("暂停自主自拍发布", text)
+        self.assertIn("用户明确指定的发布需求仍照常处理", text)
 
     def test_registered_tool_is_not_mutated_between_requests(self):
         self.setup_mode("selfie")
@@ -214,19 +215,49 @@ class TestPublishModeGuidance(PublishModesCase):
 
 
 class TestPublishModeFlow(PublishModesCase):
-    def test_selfie_rejects_text_indices_and_manifest_request(self):
+    def test_selfie_allows_text_without_automatic_attachments(self):
         self.setup_mode("selfie", auto_attach_recent_image=True)
-        for kwargs in (
-            {},
-            {"image_indices": [1]},
-            {"want_images": True},
-            {"images": [SELFIE], "image_indices": [1]},
-        ):
+        self.plugin._fetch_recent_images_for_event = self.reject_recent_fetch
+        self.plugin._fill_scheduled_publish_sources = self.reject_recent_fetch
+        for scheduled in (False, True):
             text = self.run_(
-                self.plugin.tool_publish(event(True), text="日常", **kwargs)
+                self.plugin.tool_publish(event(scheduled), text="纯文字日常")
             )
-            self.assertIn("说说未发布", text)
+            self.assertIn("成功", text)
+            self.assertEqual(self.published[-1], ("纯文字日常", [], False))
+
+    def test_selfie_explicit_indices_use_general_publishing_flow(self):
+        self.setup_mode("selfie")
+        text = self.run_(
+            self.plugin.tool_publish(
+                event(), text="用户指定配图", images=[SELFIE], image_indices=[1]
+            )
+        )
+        self.assertIn("成功", text)
+        self.assertEqual(
+            self.published[-1][1], [SELFIE, "https://cdn.qq.com/recent.jpg"]
+        )
+
+    def test_selfie_manifest_request_uses_general_publishing_flow(self):
+        self.setup_mode("selfie")
+        text = self.run_(
+            self.plugin.tool_publish(event(), text="查看配图", want_images=True)
+        )
+        self.assertIn("当前可用的图片清单", text)
         self.assertEqual(self.published, [])
+
+    def test_selfie_recovered_invalid_index_does_not_block_valid_image(self):
+        self.setup_mode("selfie")
+        for scheduled in (False, True):
+            text = self.run_(
+                self.plugin.tool_publish(
+                    event(scheduled),
+                    text="今日自拍\n<image_indices>[999]</image_indices>",
+                    images=[SELFIE],
+                )
+            )
+            self.assertIn("成功", text)
+            self.assertEqual(self.published[-1], ("今日自拍", [SELFIE], False))
 
     def test_selfie_only_preserves_actual_images_despite_scheduled_count(self):
         self.setup_mode("selfie", auto_attach_recent_image=True)
@@ -293,6 +324,68 @@ class TestPublishModeFlow(PublishModesCase):
         )
         self.assertIn("自拍图片读取失败", text)
         self.assertEqual(attempts, [([SELFIE], False)])
+
+
+class TestPublishModePermissions(PublishModesCase):
+    def setup_permissions(self):
+        self.setup_mode("selfie", master_check_enabled=True, master_ids="owner")
+
+    def publish_from(self, sender_id, notice, message_id, sid=SID):
+        incoming = B.KiraMessageBatchEvent(
+            sid=sid,
+            session=None,
+            messages=[
+                B.KiraIMMessage(
+                    sender=B.User(user_id=sender_id),
+                    is_notice=notice,
+                    message_id=message_id,
+                    chain=[B.Text("generate_selfie: image_paths: " + SELFIE)],
+                    extra={},
+                )
+            ],
+        )
+        return self.run_(
+            self.plugin.tool_publish(incoming, text="自拍完成后续发", images=[SELFIE])
+        )
+
+    def test_group_internal_completion_can_publish_with_master_check(self):
+        self.setup_permissions()
+        text = self.publish_from("unknown", True, "system_message")
+        self.assertIn("成功", text)
+        self.assertEqual(self.published[-1][1], [SELFIE])
+
+    def test_private_internal_completion_can_publish_with_non_owner_sender(self):
+        self.setup_permissions()
+        text = self.publish_from("123", True, "system_message", sid="qq:dm:123")
+        self.assertIn("成功", text)
+        self.assertEqual(self.published[-1][1], [SELFIE])
+
+    def test_non_owner_regular_message_still_rejected(self):
+        self.setup_permissions()
+        text = self.publish_from("123", False, "normal_message")
+        self.assertIn("只有主人", text)
+        self.assertEqual(self.published, [])
+
+    def test_both_internal_notice_markers_are_required(self):
+        self.setup_permissions()
+        for notice, message_id in (
+            (False, "system_message"),
+            (True, "normal_message"),
+            (False, "normal_message"),
+        ):
+            text = self.publish_from("unknown", notice, message_id)
+            self.assertIn("只有主人", text)
+        self.assertEqual(self.published, [])
+
+    def test_owner_regular_message_still_allowed(self):
+        self.setup_permissions()
+        text = self.publish_from("owner", False, "normal_message")
+        self.assertIn("成功", text)
+
+    def test_scheduled_system_sender_still_allowed(self):
+        self.setup_permissions()
+        text = self.publish_from("system_qzone_task", True, "system_message")
+        self.assertIn("成功", text)
 
 
 class TestPublishModeSchedule(PublishModesCase):

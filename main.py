@@ -2294,9 +2294,9 @@ class QzonePlugin(BasePlugin):
         publish_tool = copy(publish_tool)
         if self.publish_image_mode == "selfie":
             publish_tool.description = (
-                "发布带自拍的说说到自己的QQ空间。遵循本轮自拍模式引导："
-                "text 是文案，images 仅传本次自拍生成成功返回的实际路径。"
-                "不使用近期聊天图片、image_indices 或 want_images，不提前发纯文字。"
+                "发布说说到自己的QQ空间。自拍模式自主发布时，将本次自拍生成成功返回的实际路径"
+                "通过 images 配合 text 发布，不提前发纯文字。"
+                "用户明确要求纯文字或指定其他配图时遵从用户选择，参数沿用通用发布流程。"
             )
             if selfie_available:
                 publish_tool.description += "本轮可先调用 generate_selfie 获取自拍路径。"
@@ -2857,6 +2857,12 @@ class QzonePlugin(BasePlugin):
             return True
         senders = []
         for m in getattr(event, "messages", None) or []:
+            # Framework completion notices may use an unknown or peer sender ID.
+            if (
+                getattr(m, "is_notice", False)
+                and getattr(m, "message_id", None) == "system_message"
+            ):
+                return True
             if m.sender and m.sender.user_id:
                 senders.append(str(m.sender.user_id))
         if not senders:
@@ -3031,12 +3037,6 @@ class QzonePlugin(BasePlugin):
             if guarded.want_images and not image_indices and not images:
                 want_images = True
 
-            if self.publish_image_mode == "selfie" and (image_indices or want_images or not images):
-                return (
-                    "说说未发布：当前为自拍模式。请先用可用的 generate_selfie 生成自拍，"
-                    "等待成功结果后，仅将实际图片路径通过 images 传入；"
-                    "不要传 image_indices 或 want_images，不用聊天图片或纯文字替代。"
-                )
             # Explicit results in mixed mode must not acquire unrelated filler images.
             explicit_result = self.publish_image_mode == "selfie" or (
                 self.publish_image_mode == "mixed" and bool(images) and not image_indices
@@ -3091,8 +3091,6 @@ class QzonePlugin(BasePlugin):
                     event.sid, valid_sources
                 )
             valid_sources = self._dedupe_sources(valid_sources)
-            if self.publish_image_mode == "selfie" and not valid_sources:
-                return "说说未发布：没有有效的自拍图片结果，请等待生成成功后用 images 传入实际路径。"
             # 显式请求清单：本次不发布，先把当前可用候选给她，再由她带 image_indices 调一次。
             # 清单为空时直接继续发布（不让她白跑一趟）。
             if want_images and not image_indices and not valid_sources:

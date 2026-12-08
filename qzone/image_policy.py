@@ -72,8 +72,9 @@ def build_publish_guidance(mode: str, selfie_available: bool) -> str:
     )
     if mode == "selfie":
         choice = (
-            "当前为自拍模式：仅使用本次自拍生成结果配图，通过 images 传入 qzone_publish；"
+            "当前为自拍模式：自主发布时仅使用本次自拍生成结果配图，通过 images 传入 qzone_publish；"
             "不要使用近期聊天图片、image_indices 或 want_images，也不要先发布纯文字。"
+            "用户明确要求纯文字或指定其他配图时遵从用户选择，沿用通用发布流程。"
         )
     else:
         choice = (
@@ -83,8 +84,8 @@ def build_publish_guidance(mode: str, selfie_available: bool) -> str:
     if not selfie_available:
         if mode == "selfie":
             choice += (
-                "本轮没有可用的自拍生成工具；仅当上下文已有本次自拍任务成功返回的实际路径时才能继续发布，"
-                "否则暂停发布，不要用聊天图片或纯文字替代。"
+                "本轮没有可用的自拍生成工具；自主自拍发布仅在上下文已有本次自拍任务成功返回的实际路径时继续，"
+                "否则暂停自主自拍发布，不要用聊天图片或纯文字替代；用户明确指定的发布需求仍照常处理。"
             )
         return context + choice
     if mode == "mixed":
