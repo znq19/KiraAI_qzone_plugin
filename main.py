@@ -2262,16 +2262,34 @@ class QzonePlugin(BasePlugin):
                 return display
         return ""
 
-    @on.llm_request(priority=Priority.SYS_LOW - 1)
+    def _should_inject_publish_guidance(self, event) -> bool:
+        """Expand guidance for scheduled posts, QZone topics, and selfie completions."""
+        if self._scheduled_publish_policy(event) is not None:
+            return True
+        for message in getattr(event, "messages", None) or []:
+            for element in getattr(message, "chain", None) or []:
+                if not isinstance(element, Text):
+                    continue
+                text = str(element.text or "")
+                if re.search(r"空间|说说|qzone|发(?:布)?(?:一?条|个)?动态", text, re.IGNORECASE):
+                    return True
+                if (
+                    getattr(message, "is_notice", False)
+                    and getattr(message, "message_id", None) == "system_message"
+                    and text.startswith("generate_selfie:")
+                ):
+                    return True
+        return False
+
+    @on.llm_request(priority=Priority.LOW - 1)
     async def _inject_publish_guidance(self, event, req: LLMRequest, tag_set, *_):
-        """Run after builtin tool injection and main-agent capability filtering."""
+        """Keep mode hints concise and expand them only when publishing is relevant."""
         if self.publish_image_mode == "recent" or req.tool_set is None:
             return
         publish_tool = req.tool_set.get("qzone_publish")
         if publish_tool is None:
             return
         selfie_available = req.tool_set.get("generate_selfie") is not None
-        guidance = build_publish_guidance(self.publish_image_mode, selfie_available)
         # Registered tool instances are shared; change only this request's copy.
         publish_tool = copy(publish_tool)
         if self.publish_image_mode == "selfie":
@@ -2280,15 +2298,19 @@ class QzonePlugin(BasePlugin):
                 "text 是文案，images 仅传本次自拍生成成功返回的实际路径。"
                 "不使用近期聊天图片、image_indices 或 want_images，不提前发纯文字。"
             )
+            if selfie_available:
+                publish_tool.description += "本轮可先调用 generate_selfie 获取自拍路径。"
         elif selfie_available:
             publish_tool.description += (
                 "本轮为混合模式，也可先用 generate_selfie 生成自拍，"
                 "再将实际返回的路径通过 images 配合 text 发布。"
             )
         req.tool_set.add(publish_tool)
-        req.system_prompt.append(Prompt(
-            guidance, name="qzone_publish_mode", source="qzone_plugin", persist=False
-        ))
+        if self._should_inject_publish_guidance(event):
+            guidance = build_publish_guidance(self.publish_image_mode, selfie_available)
+            req.system_prompt.append(Prompt(
+                guidance, name="qzone_publish_mode", source="qzone_plugin", persist=False
+            ))
 
     @on.llm_request()
     async def _inject_image_manifest(self, event, req: LLMRequest, tag_set, *_):

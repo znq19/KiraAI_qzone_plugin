@@ -23,7 +23,7 @@ class ToolSet:
         self.tools[tool.name] = tool
 
 
-def event(scheduled=False, target=3, maximum=3):
+def event(scheduled=False, target=3, maximum=3, text=None, notice=False):
     messages = []
     if scheduled:
         messages.append(
@@ -33,6 +33,16 @@ def event(scheduled=False, target=3, maximum=3):
                     "qzone_target_image_count": target,
                     "qzone_max_image_count": maximum,
                 }
+            )
+        )
+    if text is not None:
+        messages.append(
+            B.KiraIMMessage(
+                extra={},
+                chain=[B.Text(text)],
+                is_notice=notice,
+                message_id="system_message" if notice else "user_message",
+                sender=None,
             )
         )
     return B.KiraMessageBatchEvent(sid=SID, messages=messages, session=None)
@@ -65,7 +75,11 @@ class PublishModesCase(B.LoopTestCase):
     def guidance(self, *names):
         req = B.LLMRequest()
         req.tool_set = ToolSet(*names)
-        self.run_(self.plugin._inject_publish_guidance(event(), req, None))
+        self.run_(
+            self.plugin._inject_publish_guidance(
+                event(text="发条QQ空间说说"), req, None
+            )
+        )
         return req
 
     async def reject_recent_fetch(self, *args, **kwargs):
@@ -138,6 +152,49 @@ class TestPublishModeGuidance(PublishModesCase):
         req = B.LLMRequest()
         self.run_(self.plugin._inject_image_manifest(event(True), req, None))
         self.assertEqual(req.user_prompt, [])
+
+    def test_plain_chat_keeps_short_tool_hint_without_long_prompt(self):
+        for mode in ("mixed", "selfie"):
+            self.setup_mode(mode)
+            req = B.LLMRequest()
+            req.tool_set = ToolSet("qzone_publish", "generate_selfie")
+            self.run_(
+                self.plugin._inject_publish_guidance(
+                    event(text="今天吃什么？"), req, None
+                )
+            )
+            self.assertEqual(req.system_prompt, [])
+            self.assertIn(
+                "generate_selfie", req.tool_set.get("qzone_publish").description
+            )
+
+    def test_scheduled_task_expands_guidance_without_keyword(self):
+        self.setup_mode("mixed")
+        req = B.LLMRequest()
+        req.tool_set = ToolSet("qzone_publish", "generate_selfie")
+        self.run_(self.plugin._inject_publish_guidance(event(True), req, None))
+        self.assertEqual(len(req.system_prompt), 1)
+
+    def test_qzone_topics_expand_guidance(self):
+        self.setup_mode("mixed")
+        for text in ("发个动态", "发条说说", "看看QQ空间", "post to QZone"):
+            req = B.LLMRequest()
+            req.tool_set = ToolSet("qzone_publish", "generate_selfie")
+            self.run_(self.plugin._inject_publish_guidance(event(text=text), req, None))
+            self.assertEqual(len(req.system_prompt), 1)
+
+    def test_background_selfie_notice_expands_guidance_without_qzone_keyword(self):
+        self.setup_mode("selfie")
+        text = "generate_selfie: image_paths: data/temp/result.jpg"
+        for notice, expected in ((True, 1), (False, 0)):
+            req = B.LLMRequest()
+            req.tool_set = ToolSet("qzone_publish", "generate_selfie")
+            self.run_(
+                self.plugin._inject_publish_guidance(
+                    event(text=text, notice=notice), req, None
+                )
+            )
+            self.assertEqual(len(req.system_prompt), expected)
 
     def test_mixed_keeps_current_session_manifest(self):
         self.setup_mode("mixed")
