@@ -198,7 +198,6 @@ class TestPublishModeGuidance(PublishModesCase):
                 self.assertEqual(len(req.system_prompt), 1)
                 prompts.append(req.system_prompt[0].text)
             self.assertTrue(all(text == prompts[0] for text in prompts))
-            self.assertIn("普通自拍请求或生成完成通知本身不代表要发布空间", prompts[0])
 
     def test_mixed_keeps_current_session_manifest(self):
         self.setup_mode("mixed")

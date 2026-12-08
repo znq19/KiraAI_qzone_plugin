@@ -66,7 +66,7 @@ def resolve_described_sources(
 def build_publish_guidance(mode: str, selfie_available: bool) -> str:
     """Describe available publishing choices without triggering a post by itself."""
     context = (
-        "以下引导仅在你决定发布QQ空间或收到发布任务时适用，不要求每轮聊天发布；普通自拍请求或生成完成通知本身不代表要发布空间。"
+        "以下引导仅在你决定发布QQ空间或收到发布任务时适用，不要求每轮聊天发布。"
         "文案可结合已知生活日程或本会话话题，符合人设，"
         "未知日程可用已有工具查询，不要编造。"
     )
